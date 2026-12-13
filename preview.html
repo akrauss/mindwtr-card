@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="de">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>Mindwtr · Lokale Vorschau</title>
+  <style>
+    body {
+      background: #e8edf3;
+      margin: 0;
+      padding: 16px;
+      font: 14px system-ui;
+      color: #222e42;
+    }
+    article {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+      gap: 18px;
+      max-width: 970px;
+      margin: auto;
+    }
+    section {
+      min-width: 0;
+    }
+    h3 {
+      font-weight: 550;
+      margin: 12px 0;
+    }
+    p {
+      text-align: center;
+    }
+    mindwtr-card {
+      --primary-color: #226d80;
+    }
+    #m3 {
+      --md-sys-color-primary: #635292;
+      --md-sys-color-secondary-container: #e5ddfa;
+      --md-sys-color-on-secondary-container: #382965;
+    }
+  </style>
+  <article>
+    <section>
+      <h3>Klassisch</h3>
+      <mindwtr-card id="classic"></mindwtr-card>
+    </section>
+    <section>
+      <h3>Material 3</h3>
+      <mindwtr-card id="m3"></mindwtr-card>
+    </section>
+  </article>
+  <p>
+    Interaktive Vorschau mit Beispieldaten · Änderungen gelten nur bis zum
+    Neuladen.
+  </p>
+  <script src="mindwtr-card.js"></script>
+  <script>
+    const demoLabels = {
+      open: "Offen",
+      inbox: "Eingang",
+      next: "Nächstes",
+      waiting: "Abwarten",
+      someday: "Irgendwann",
+      reference: "Referenz",
+      done: "Erledigt",
+    };
+    const dateOffset = (n) => {
+      const d = new Date();
+      d.setDate(d.getDate() + n);
+      return d.toLocaleDateString("sv-SE");
+    };
+    const rows = [
+      ["Fahrrad zur Inspektion bringen", "next", -1],
+      ["Paket abholen", "next", 0],
+      ["Rückmeldung vom Handwerker", "waiting", 3],
+      ["Kellerregal ausmessen", "inbox"],
+      ["Balkon bepflanzen", "someday"],
+      ["Anleitung Kaffeemaschine", "reference"],
+      ["Einkaufen", "done"],
+    ].map(([summary, k, d], i) => ({
+      summary,
+      k,
+      uid: String(i),
+      due: d == null ? null : dateOffset(d),
+    }));
+    const subs = new Set(),
+      calls = [];
+    function publish() {
+      for (const f of subs) f();
+    }
+    const mock = {
+      states: Object.fromEntries(
+        Object.entries(demoLabels).map(([k, v]) => [
+          "todo." + k,
+          { state: "1", attributes: { friendly_name: "Mindwtr Privat " + v } },
+        ]),
+      ),
+      connection: {
+        async subscribeMessage(cb, { entity_id }) {
+          const key = entity_id.split(".")[1];
+          const f = () =>
+            cb({
+              items: rows
+                .filter((t) => (key === "open" ? t.k !== "done" : t.k === key))
+                .map((t) => ({
+                  ...t,
+                  status: t.k === "done" ? "completed" : "needs_action",
+                })),
+            });
+          subs.add(f);
+          f();
+          return () => subs.delete(f);
+        },
+      },
+      async callService(domain, svc, args, target) {
+        calls.push({ domain, svc, args, target });
+        const key = target.entity_id.split(".")[1];
+        const t = rows.find((t) => t.uid === (args.uid || args.item));
+        if (svc === "set_status") t.k = args.status;
+        if (svc === "add_item")
+          rows.push({
+            summary: args.item,
+            k: key === "open" ? (args.due_date ? "next" : "inbox") : key,
+            uid: String(rows.length),
+            due: args.due_date,
+            description: args.description,
+          });
+        if (svc === "update_item") {
+          if (args.status)
+            t.k =
+              args.status === "completed" ? "done" : t.due ? "next" : "inbox";
+          if (args.rename) t.summary = args.rename;
+          if ("description" in args) t.description = args.description;
+          if ("due_date" in args) {
+            if (key === "open" && t.k === "inbox" && args.due_date && !t.due)
+              t.k = "next";
+            t.due = args.due_date;
+          }
+        }
+        publish();
+      },
+    };
+    for (const card of document.querySelectorAll("mindwtr-card")) {
+      card.setConfig({ design: card.id });
+      card.hass = mock;
+    }
+  </script>
+</html>
