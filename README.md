@@ -54,3 +54,11 @@ limit: 2
 ```
 
 Für list stehen open, inbox, next, waiting, someday, reference und done zur Auswahl.
+
+## Lizenz
+
+Diese Dashboard-Karte steht unter der [Apache License 2.0](LICENSE).
+
+## KI-Unterstützung
+
+Bei der Entwicklung des Codes, der Tests und der Dokumentation kam OpenAI Codex zum Einsatz. Die Karte wurde in Chromium mit simulierten Home-Assistant-Daten getestet. Änderungen im echten Dashboard werden über die Integration an Mindwtr übertragen.
